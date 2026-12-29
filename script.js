@@ -197,7 +197,7 @@
 
   // --- Game State ---
   const state = {
-    screen: "TITLE", // TITLE | PLAY | REPORT | RESULT
+    screen: "TITLE", // TITLE | CASES | INSTRUCTIONS | SETTINGS | PLAY | REPORT | RESULT
     caseIdx: 0,
     selectedNodeIdx: 0,
     timeLeft: 180,
@@ -209,7 +209,8 @@
     toast: { text: "", color: C.cyan, timer: 0 },
     hoverId: null,
     buttons: [],
-    scanY: 0
+    scanY: 0,
+    scanlinesEnabled: true
   };
 
   function currentCase() {
@@ -372,8 +373,10 @@
     }
 
     // Subtle scanline
-    ctx.fillStyle = "rgba(0, 240, 255, 0.03)";
-    ctx.fillRect(0, state.scanY, W, 3);
+    if (state.scanlinesEnabled) {
+      ctx.fillStyle = "rgba(0, 240, 255, 0.03)";
+      ctx.fillRect(0, state.scanY, W, 3);
+    }
   }
 
   function wrapText(text, x, y, maxWidth, lineHeight, color = C.text, font = "14px Consolas, monospace") {
@@ -401,28 +404,120 @@
   function renderTitle() {
     drawGridBackground();
 
+    drawPanel(240, 110, 720, 490, "SYSTEM // WORKSTATION READY", C.cyan);
+
     ctx.fillStyle = C.cyan;
-    ctx.font = "bold 44px Consolas, monospace";
+    ctx.font = "bold 40px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("TRACE // ZERO", W / 2, 130);
+    ctx.textBaseline = "middle";
+    ctx.fillText("G0466 DIGITAL FORENISICS", W / 2, 200);
 
     ctx.fillStyle = C.muted;
-    ctx.font = "16px Consolas, monospace";
-    ctx.fillText("2D DIGITAL FORENSICS & INCIDENT RESPONSE SIMULATOR", W / 2, 175);
+    ctx.font = "15px Consolas, monospace";
+    ctx.fillText("INCIDENT RESPONSE & EVIDENCE ANALYSIS WORKSTATION", W / 2, 242);
 
-    drawPanel(220, 230, 760, 320, "SELECT INVESTIGATION CASE", C.cyan);
+    drawButton("home_play", 430, 300, 340, 54, "PLAY", C.green, () => {
+      sfx.click();
+      state.screen = "CASES";
+    });
 
-    CASES.forEach((c, idx) => {
-      const cy = 285 + idx * 125;
-      drawPanel(245, cy, 710, 105, c.title, C.border);
-      wrapText(c.brief, 260, cy + 40, 500, 18, C.text, "13px Consolas, monospace");
-      drawButton(`start_${c.id}`, 780, cy + 42, 155, 42, "INVESTIGATE >", C.green, () => startCase(idx));
+    drawButton("home_instructions", 430, 374, 340, 54, "INSTRUCTIONS", C.cyan, () => {
+      sfx.click();
+      state.screen = "INSTRUCTIONS";
+    });
+
+    drawButton("home_settings", 430, 448, 340, 54, "SETTINGS", C.amber, () => {
+      sfx.click();
+      state.screen = "SETTINGS";
     });
 
     ctx.fillStyle = C.muted;
-    ctx.font = "13px Consolas, monospace";
+    ctx.font = "12px Consolas, monospace";
+    ctx.fillText("WRITE-BLOCKER: ACTIVE  |  CHAIN OF CUSTODY: VERIFIED", W / 2, 558);
+  }
+
+  function renderCases() {
+    drawGridBackground();
+
+    ctx.fillStyle = C.cyan;
+    ctx.font = "bold 30px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("Inspect logs, carve magic bytes from hex dumps, and verify file hashes before time runs out.", W / 2, 610);
+    ctx.fillText("SELECT INVESTIGATION CASE", W / 2, 115);
+
+    drawPanel(220, 165, 760, 355, "ACTIVE CASE FILES", C.cyan);
+
+    CASES.forEach((c, idx) => {
+      const cy = 220 + idx * 135;
+      drawPanel(245, cy, 710, 110, c.title, C.border);
+      wrapText(c.brief, 260, cy + 40, 500, 18, C.text, "13px Consolas, monospace");
+      drawButton(`start_${c.id}`, 780, cy + 44, 155, 42, "INVESTIGATE >", C.green, () => startCase(idx));
+    });
+
+    drawButton("cases_back", 500, 555, 200, 46, "< BACK TO HOME", C.muted, () => {
+      sfx.click();
+      state.screen = "TITLE";
+    });
+  }
+
+  function renderInstructions() {
+    drawGridBackground();
+
+    drawPanel(200, 100, 800, 500, "FORENSIC WORKSTATION // INSTRUCTIONS", C.cyan);
+
+    const steps = [
+      "1. SELECT A CASE: Click PLAY from the home screen and choose an incident file.",
+      "2. INSPECT EVIDENCE NODES: Use the left panel to switch between LOGS, HEX, and HASHES.",
+      "3. LOG CLUES: Click suspicious log entries, magic-byte hex headers, or mismatched hashes.",
+      "4. PROTECT INTEGRITY: False positives reduce Evidence Integrity by 10%.",
+      "5. SUBMIT REPORT: Click SUBMIT REPORT when ready to answer the final questions."
+    ];
+
+    steps.forEach((line, idx) => {
+      wrapText(line, 235, 165 + idx * 62, 730, 22, C.text, "15px Consolas, monospace");
+    });
+
+    drawButton("inst_back", 500, 520, 200, 46, "< BACK TO HOME", C.cyan, () => {
+      sfx.click();
+      state.screen = "TITLE";
+    });
+  }
+
+  function renderSettings() {
+    drawGridBackground();
+
+    drawPanel(300, 140, 600, 420, "WORKSTATION // SETTINGS", C.amber);
+
+    ctx.fillStyle = C.text;
+    ctx.font = "16px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Audio Feedback (SFX):", 350, 250);
+    drawButton("set_sfx", 620, 226, 220, 48, soundEnabled ? "SFX: ON" : "SFX: OFF", soundEnabled ? C.green : C.red, () => {
+      soundEnabled = !soundEnabled;
+      sfx.click();
+    });
+
+    ctx.fillStyle = C.text;
+    ctx.textAlign = "left";
+    ctx.fillText("CRT Scanline Overlay:", 350, 335);
+    drawButton(
+      "set_scan",
+      620,
+      311,
+      220,
+      48,
+      state.scanlinesEnabled ? "SCANLINES: ON" : "SCANLINES: OFF",
+      state.scanlinesEnabled ? C.green : C.red,
+      () => {
+        state.scanlinesEnabled = !state.scanlinesEnabled;
+        sfx.click();
+      }
+    );
+
+    drawButton("set_back", 500, 470, 200, 46, "< BACK TO HOME", C.cyan, () => {
+      sfx.click();
+      state.screen = "TITLE";
+    });
   }
 
   function renderPlay() {
@@ -741,6 +836,9 @@
 
     state.buttons = [];
     if (state.screen === "TITLE") renderTitle();
+    else if (state.screen === "CASES") renderCases();
+    else if (state.screen === "INSTRUCTIONS") renderInstructions();
+    else if (state.screen === "SETTINGS") renderSettings();
     else if (state.screen === "PLAY") renderPlay();
     else if (state.screen === "REPORT") renderReport();
     else if (state.screen === "RESULT") renderResult();
