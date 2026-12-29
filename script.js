@@ -1,0 +1,711 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const W = 1200;
+  const H = 720;
+
+  // Color palette
+  const C = {
+    bg: "#080d16",
+    panel: "#0d1524",
+    panelAlt: "#111c30",
+    border: "#1f3554",
+    cyan: "#00f0ff",
+    green: "#00ff88",
+    amber: "#ffb800",
+    red: "#ff3366",
+    text: "#d8f3ff",
+    muted: "#708ca8",
+    dark: "#05080f"
+  };
+
+  // --- Web Audio Synthesizer (zero external assets) ---
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function playTone(freq, duration = 0.08, type = "sine", vol = 0.06) {
+    if (!soundEnabled) return;
+    try {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (_) {
+      // Ignore audio errors if blocked
+    }
+  }
+
+  const sfx = {
+    click: () => playTone(520, 0.05, "triangle", 0.05),
+    clue: () => {
+      playTone(660, 0.08, "sine", 0.07);
+      setTimeout(() => playTone(880, 0.12, "sine", 0.07), 70);
+    },
+    error: () => playTone(180, 0.16, "sawtooth", 0.06),
+    win: () => {
+      [523, 659, 784, 1046].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.14, "triangle", 0.07), i * 90);
+      });
+    }
+  };
+
+  // --- Case Data ---
+  const CASES = [
+    {
+      id: 1,
+      title: "CASE 01: THE INSIDER LEAK",
+      brief:
+        "Confidential R&D blueprints were leaked from Workstation-04 at 02:14 UTC. Inspect the disk image, auth logs, and packet capture to identify the exfiltration method and culprit.",
+      timeLimit: 180,
+      nodes: [
+        {
+          id: "auth",
+          label: "AUTH_LOGS.evtx",
+          type: "LOGS",
+          desc: "Windows Security Event Log",
+          lines: [
+            { text: "01:58:12  INFO   User 'm.vance' logged in via Console", suspicious: false },
+            { text: "02:03:44  WARN   Failed RDP login from 10.0.4.19 (admin)", suspicious: false },
+            { text: "02:11:09  ALERT  USB Mass Storage mounted: VID_0781 PID_5583", suspicious: true, clueId: "c_usb", clueLabel: "USB Mounted @ 02:11 (m.vance)" },
+            { text: "02:14:30  INFO   Process 'robocopy.exe' exited with code 0", suspicious: false },
+            { text: "02:15:02  INFO   User 'm.vance' logged off", suspicious: false }
+          ]
+        },
+        {
+          id: "hex",
+          label: "UNALLOCATED.bin",
+          type: "HEX",
+          desc: "Deleted sectors from D:\\Temp",
+          magicLabel: "PDF Header (25 50 44 46)",
+          clueId: "c_pdf",
+          clueLabel: "Carved File: blueprint_v9.pdf",
+          rows: [
+            { offset: "0x0040", bytes: "00 1A 4F 9C 88 21 00 00", ascii: "..O..!..", target: false },
+            { offset: "0x0048", bytes: "25 50 44 46 2D 31 2E 37", ascii: "%PDF-1.7", target: true },
+            { offset: "0x0050", bytes: "62 6C 75 65 70 72 69 6E", ascii: "blueprin", target: false },
+            { offset: "0x0058", bytes: "74 5F 76 39 2E 70 64 66", ascii: "t_v9.pdf", target: false }
+          ]
+        },
+        {
+          id: "hash",
+          label: "HASH_MANIFEST.sha",
+          type: "HASH",
+          desc: "System binary integrity check",
+          entries: [
+            { file: "kernel32.dll", expected: "a94a8fe5ccb19ba6", actual: "a94a8fe5ccb19ba6", mismatch: false },
+            { file: "svchost.exe", expected: "7c4a8d09ca3762af", actual: "7c4a8d09ca3762af", mismatch: false },
+            { file: "usb_sync.exe", expected: "3f786850e387550f", actual: "deadbeef991024aa", mismatch: true, clueId: "c_hash", clueLabel: "Tampered Binary: usb_sync.exe" }
+          ]
+        }
+      ],
+      questions: [
+        {
+          q: "Which user account was active during the 02:11 UTC USB mount?",
+          options: ["admin", "m.vance", "system_svc"],
+          answer: 1
+        },
+        {
+          q: "What file type was carved from UNALLOCATED.bin?",
+          options: ["ZIP Archive", "JPEG Image", "PDF Document"],
+          answer: 2
+        },
+        {
+          q: "Which binary failed the SHA integrity check?",
+          options: ["usb_sync.exe", "svchost.exe", "kernel32.dll"],
+          answer: 0
+        }
+      ]
+    },
+    {
+      id: 2,
+      title: "CASE 02: RANSOMWARE PATIENT ZERO",
+      brief:
+        "Finance-PC09 was encrypted at 14:40 UTC. Trace the initial phishing attachment, C2 beacon IP, and malicious payload hash.",
+      timeLimit: 180,
+      nodes: [
+        {
+          id: "pcap",
+          label: "TRAFFIC_DUMP.pcap",
+          type: "LOGS",
+          desc: "Outbound firewall & DNS capture",
+          lines: [
+            { text: "14:35:01  DNS    Query: updates.microsoft.com -> 13.107.4.50", suspicious: false },
+            { text: "14:36:18  TCP    10.0.9.42:51204 -> 185.220.101.42:4444 [SYN]", suspicious: true, clueId: "c_c2", clueLabel: "C2 Beacon: 185.220.101.42:4444" },
+            { text: "14:37:00  HTTP   GET /styles/main.css -> 200 OK", suspicious: false },
+            { text: "14:38:45  SMB    10.0.9.42 -> 10.0.9.10 (Normal Share)", suspicious: false }
+          ]
+        },
+        {
+          id: "hex2",
+          label: "MAIL_ATTACH.raw",
+          type: "HEX",
+          desc: "Quarantined email attachment bytes",
+          magicLabel: "ZIP / Macro Payload (50 4B 03 04)",
+          clueId: "c_zip",
+          clueLabel: "Carved Payload: invoice_macro.zip",
+          rows: [
+            { offset: "0x0000", bytes: "4D 5A 90 00 03 00 00 00", ascii: "MZ......", target: false },
+            { offset: "0x0008", bytes: "50 4B 03 04 14 00 00 00", ascii: "PK......", target: true },
+            { offset: "0x0010", bytes: "69 6E 76 6F 69 63 65 2E", ascii: "invoice.", target: false },
+            { offset: "0x0018", bytes: "7A 69 70 00 00 00 00 00", ascii: "zip.....", target: false }
+          ]
+        },
+        {
+          id: "hash2",
+          label: "PROC_HASHES.sha",
+          type: "HASH",
+          desc: "Running process memory hashes",
+          entries: [
+            { file: "explorer.exe", expected: "5d41402abc4b2a76", actual: "5d41402abc4b2a76", mismatch: false },
+            { file: "crypt_lock.exe", expected: "0000000000000000", actual: "e99a18c428cb38d5", mismatch: true, clueId: "c_ransom", clueLabel: "Unknown Binary: crypt_lock.exe" },
+            { file: "chrome.exe", expected: "098f6bcd4621d373", actual: "098f6bcd4621d373", mismatch: false }
+          ]
+        }
+      ],
+      questions: [
+        {
+          q: "What is the external C2 IP address contacted on port 4444?",
+          options: ["13.107.4.50", "185.220.101.42", "10.0.9.10"],
+          answer: 1
+        },
+        {
+          q: "What magic header was carved from MAIL_ATTACH.raw?",
+          options: ["50 4B 03 04 (ZIP)", "25 50 44 46 (PDF)", "FF D8 FF (JPG)"],
+          answer: 0
+        },
+        {
+          q: "Which unknown executable was flagged in PROC_HASHES.sha?",
+          options: ["explorer.exe", "chrome.exe", "crypt_lock.exe"],
+          answer: 2
+        }
+      ]
+    }
+  ];
+
+  // --- Game State ---
+  const state = {
+    screen: "TITLE", // TITLE | PLAY | REPORT | RESULT
+    caseIdx: 0,
+    selectedNodeIdx: 0,
+    timeLeft: 180,
+    integrity: 100,
+    score: 0,
+    clues: [], // { id, label }
+    reportAnswers: [],
+    currentQuestion: 0,
+    toast: { text: "", color: C.cyan, timer: 0 },
+    hoverId: null,
+    buttons: [],
+    scanY: 0
+  };
+
+  function currentCase() {
+    return CASES[state.caseIdx];
+  }
+
+  function showToast(text, color = C.cyan) {
+    state.toast = { text, color, timer: 2.4 };
+  }
+
+  function addClue(id, label) {
+    if (state.clues.some((c) => c.id === id)) {
+      showToast("Clue already logged in Evidence Locker.", C.amber);
+      return;
+    }
+    state.clues.push({ id, label });
+    state.score += 250;
+    sfx.clue();
+    showToast(`EVIDENCE LOGGED: ${label}`, C.green);
+  }
+
+  function startCase(idx) {
+    state.caseIdx = idx;
+    const c = currentCase();
+    state.screen = "PLAY";
+    state.selectedNodeIdx = 0;
+    state.timeLeft = c.timeLimit;
+    state.integrity = 100;
+    state.score = 0;
+    state.clues = [];
+    state.reportAnswers = [];
+    state.currentQuestion = 0;
+    showToast(`Loaded ${c.title}`, C.cyan);
+    sfx.click();
+  }
+
+  // --- UI Hitbox Registry ---
+  function registerBtn(id, x, y, w, h, onClick) {
+    state.buttons.push({ id, x, y, w, h, onClick });
+  }
+
+  function getCanvasPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    const scaleY = H / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    const pos = getCanvasPos(e);
+    let found = null;
+    for (let i = state.buttons.length - 1; i >= 0; i--) {
+      const b = state.buttons[i];
+      if (pos.x >= b.x && pos.x <= b.x + b.w && pos.y >= b.y && pos.y <= b.y + b.h) {
+        found = b.id;
+        break;
+      }
+    }
+    state.hoverId = found;
+    canvas.style.cursor = found ? "pointer" : "crosshair";
+  });
+
+  canvas.addEventListener("click", (e) => {
+    const pos = getCanvasPos(e);
+    for (let i = state.buttons.length - 1; i >= 0; i--) {
+      const b = state.buttons[i];
+      if (pos.x >= b.x && pos.x <= b.x + b.w && pos.y >= b.y && pos.y <= b.y + b.h) {
+        b.onClick();
+        return;
+      }
+    }
+  });
+
+  // --- Drawing Helpers ---
+  function drawPanel(x, y, w, h, title = "", borderColor = C.border) {
+    ctx.fillStyle = C.panel;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+
+    if (title) {
+      ctx.fillStyle = C.panelAlt;
+      ctx.fillRect(x, y, w, 30);
+      ctx.strokeStyle = borderColor;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 30);
+      ctx.lineTo(x + w, y + 30);
+      ctx.stroke();
+
+      ctx.fillStyle = C.cyan;
+      ctx.font = "bold 13px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title, x + 12, y + 15);
+    }
+  }
+
+  function drawButton(id, x, y, w, h, label, accent = C.cyan, onClick = null) {
+    const hovered = state.hoverId === id;
+    ctx.fillStyle = hovered ? "rgba(0, 240, 255, 0.16)" : C.panelAlt;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = hovered ? accent : C.border;
+    ctx.lineWidth = hovered ? 2 : 1.2;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = hovered ? "#ffffff" : accent;
+    ctx.font = "bold 14px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x + w / 2, y + h / 2);
+
+    if (onClick) registerBtn(id, x, y, w, h, onClick);
+  }
+
+  function drawGridBackground() {
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.04)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Subtle scanline
+    ctx.fillStyle = "rgba(0, 240, 255, 0.03)";
+    ctx.fillRect(0, state.scanY, W, 3);
+  }
+
+  function wrapText(text, x, y, maxWidth, lineHeight, color = C.text, font = "14px Consolas, monospace") {
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    const words = text.split(" ");
+    let line = "";
+    let curY = y;
+    for (let i = 0; i < words.length; i++) {
+      const test = line + words[i] + " ";
+      if (ctx.measureText(test).width > maxWidth && i > 0) {
+        ctx.fillText(line, x, curY);
+        line = words[i] + " ";
+        curY += lineHeight;
+      } else {
+        line = test;
+      }
+    }
+    ctx.fillText(line, x, curY);
+  }
+
+  // --- Screens ---
+  function renderTitle() {
+    drawGridBackground();
+
+    ctx.fillStyle = C.cyan;
+    ctx.font = "bold 44px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("TRACE // ZERO", W / 2, 130);
+
+    ctx.fillStyle = C.muted;
+    ctx.font = "16px Consolas, monospace";
+    ctx.fillText("2D DIGITAL FORENSICS & INCIDENT RESPONSE SIMULATOR", W / 2, 175);
+
+    drawPanel(220, 230, 760, 320, "SELECT INVESTIGATION CASE", C.cyan);
+
+    CASES.forEach((c, idx) => {
+      const cy = 285 + idx * 125;
+      drawPanel(245, cy, 710, 105, c.title, C.border);
+      wrapText(c.brief, 260, cy + 40, 500, 18, C.text, "13px Consolas, monospace");
+      drawButton(`start_${c.id}`, 780, cy + 42, 155, 42, "INVESTIGATE >", C.green, () => startCase(idx));
+    });
+
+    ctx.fillStyle = C.muted;
+    ctx.font = "13px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("Inspect logs, carve magic bytes from hex dumps, and verify file hashes before time runs out.", W / 2, 610);
+  }
+
+  function renderPlay() {
+    drawGridBackground();
+    const c = currentCase();
+    const node = c.nodes[state.selectedNodeIdx];
+
+    // Top HUD
+    drawPanel(16, 14, W - 32, 54, "", C.cyan);
+    ctx.fillStyle = C.cyan;
+    ctx.font = "bold 16px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(c.title, 32, 41);
+
+    const mins = Math.floor(state.timeLeft / 60);
+    const secs = Math.floor(state.timeLeft % 60).toString().padStart(2, "0");
+    ctx.fillStyle = state.timeLeft < 30 ? C.red : C.amber;
+    ctx.fillText(`TIME: ${mins}:${secs}`, 440, 41);
+
+    ctx.fillStyle = C.green;
+    ctx.fillText(`SCORE: ${state.score}`, 610, 41);
+
+    ctx.fillStyle = state.integrity < 40 ? C.red : C.text;
+    ctx.fillText(`INTEGRITY: ${state.integrity}%`, 760, 41);
+
+    drawButton("btn_sfx", 920, 23, 85, 36, soundEnabled ? "SFX: ON" : "SFX: OFF", C.muted, () => {
+      soundEnabled = !soundEnabled;
+    });
+
+    drawButton("btn_report", 1018, 23, 150, 36, "SUBMIT REPORT", C.green, () => {
+      sfx.click();
+      state.screen = "REPORT";
+      state.currentQuestion = 0;
+      state.reportAnswers = [];
+    });
+
+    // Left Panel: Evidence Nodes
+    drawPanel(16, 82, 270, 420, "EVIDENCE NODES", C.border);
+    c.nodes.forEach((n, idx) => {
+      const ny = 126 + idx * 78;
+      const active = idx === state.selectedNodeIdx;
+      drawButton(`node_${n.id}`, 30, ny, 242, 62, `${n.label}`, active ? C.cyan : C.text, () => {
+        sfx.click();
+        state.selectedNodeIdx = idx;
+      });
+      ctx.fillStyle = C.muted;
+      ctx.font = "11px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`[${n.type}] ${n.desc}`, 151, ny + 48);
+    });
+
+    // Bottom-Left: Case Brief
+    drawPanel(16, 516, 270, 188, "CASE BRIEF", C.border);
+    wrapText(c.brief, 28, 558, 246, 17, C.muted, "12px Consolas, monospace");
+
+    // Center Workbench
+    drawPanel(300, 82, 610, 622, `WORKBENCH // ${node.label}`, C.cyan);
+
+    if (node.type === "LOGS") {
+      ctx.fillStyle = C.muted;
+      ctx.font = "13px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Click any suspicious log entry to flag it as evidence:", 318, 130);
+
+      node.lines.forEach((line, idx) => {
+        const ly = 156 + idx * 54;
+        const flagged = line.clueId && state.clues.some((cl) => cl.id === line.clueId);
+        const id = `log_${idx}`;
+        const hovered = state.hoverId === id;
+
+        ctx.fillStyle = flagged
+          ? "rgba(0, 255, 136, 0.14)"
+          : hovered
+          ? "rgba(0, 240, 255, 0.12)"
+          : C.panelAlt;
+        ctx.fillRect(318, ly, 574, 44);
+        ctx.strokeStyle = flagged ? C.green : hovered ? C.cyan : C.border;
+        ctx.strokeRect(318, ly, 574, 44);
+
+        ctx.fillStyle = flagged ? C.green : C.text;
+        ctx.font = "13px Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(line.text, 330, ly + 22);
+
+        registerBtn(id, 318, ly, 574, 44, () => {
+          if (line.suspicious) {
+            addClue(line.clueId, line.clueLabel);
+          } else {
+            state.integrity = Math.max(0, state.integrity - 10);
+            sfx.error();
+            showToast("False positive! Evidence integrity -10%", C.red);
+          }
+        });
+      });
+    } else if (node.type === "HEX") {
+      ctx.fillStyle = C.muted;
+      ctx.font = "13px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(`Locate & carve magic header: ${node.magicLabel}`, 318, 130);
+
+      node.rows.forEach((row, idx) => {
+        const ry = 160 + idx * 60;
+        const carved = state.clues.some((cl) => cl.id === node.clueId) && row.target;
+        const id = `hex_${idx}`;
+        const hovered = state.hoverId === id;
+
+        ctx.fillStyle = carved
+          ? "rgba(0, 255, 136, 0.15)"
+          : hovered
+          ? "rgba(0, 240, 255, 0.12)"
+          : C.panelAlt;
+        ctx.fillRect(318, ry, 574, 48);
+        ctx.strokeStyle = carved ? C.green : hovered ? C.cyan : C.border;
+        ctx.strokeRect(318, ry, 574, 48);
+
+        ctx.fillStyle = C.amber;
+        ctx.font = "bold 13px Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(row.offset, 332, ry + 24);
+
+        ctx.fillStyle = carved ? C.green : C.text;
+        ctx.fillText(row.bytes, 415, ry + 24);
+
+        ctx.fillStyle = C.cyan;
+        ctx.fillText(row.ascii, 700, ry + 24);
+
+        registerBtn(id, 318, ry, 574, 48, () => {
+          if (row.target) {
+            addClue(node.clueId, node.clueLabel);
+          } else {
+            state.integrity = Math.max(0, state.integrity - 10);
+            sfx.error();
+            showToast("Invalid sector carved! Integrity -10%", C.red);
+          }
+        });
+      });
+    } else if (node.type === "HASH") {
+      ctx.fillStyle = C.muted;
+      ctx.font = "13px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("Compare expected vs. actual hashes and flag any mismatch:", 318, 130);
+
+      node.entries.forEach((ent, idx) => {
+        const ey = 160 + idx * 82;
+        const flagged = ent.clueId && state.clues.some((cl) => cl.id === ent.clueId);
+        const id = `hash_${idx}`;
+        const hovered = state.hoverId === id;
+
+        ctx.fillStyle = flagged
+          ? "rgba(0, 255, 136, 0.14)"
+          : hovered
+          ? "rgba(0, 240, 255, 0.12)"
+          : C.panelAlt;
+        ctx.fillRect(318, ey, 574, 68);
+        ctx.strokeStyle = flagged ? C.green : hovered ? C.cyan : C.border;
+        ctx.strokeRect(318, ey, 574, 68);
+
+        ctx.fillStyle = C.cyan;
+        ctx.font = "bold 14px Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(ent.file, 332, ey + 10);
+
+        ctx.fillStyle = C.muted;
+        ctx.font = "12px Consolas, monospace";
+        ctx.fillText(`EXP: ${ent.expected}`, 332, ey + 30);
+        ctx.fillStyle = ent.mismatch ? C.amber : C.text;
+        ctx.fillText(`ACT: ${ent.actual}`, 332, ey + 47);
+
+        registerBtn(id, 318, ey, 574, 68, () => {
+          if (ent.mismatch) {
+            addClue(ent.clueId, ent.clueLabel);
+          } else {
+            state.integrity = Math.max(0, state.integrity - 10);
+            sfx.error();
+            showToast("Hash matches baseline! Integrity -10%", C.red);
+          }
+        });
+      });
+    }
+
+    // Right Panel: Collected Clues
+    drawPanel(924, 82, 260, 622, `EVIDENCE (${state.clues.length}/3)`, C.border);
+    if (state.clues.length === 0) {
+      wrapText("No clues logged yet. Inspect nodes in the workbench.", 940, 130, 228, 18, C.muted, "13px Consolas, monospace");
+    } else {
+      state.clues.forEach((cl, idx) => {
+        const cy = 126 + idx * 64;
+        ctx.fillStyle = "rgba(0, 255, 136, 0.08)";
+        ctx.fillRect(938, cy, 232, 52);
+        ctx.strokeStyle = C.green;
+        ctx.strokeRect(938, cy, 232, 52);
+        wrapText(`✓ ${cl.label}`, 948, cy + 10, 212, 16, C.green, "12px Consolas, monospace");
+      });
+    }
+
+    // Toast Notification
+    if (state.toast.timer > 0) {
+      ctx.fillStyle = "rgba(8, 13, 22, 0.92)";
+      ctx.fillRect(320, 646, 570, 40);
+      ctx.strokeStyle = state.toast.color;
+      ctx.strokeRect(320, 646, 570, 40);
+      ctx.fillStyle = state.toast.color;
+      ctx.font = "bold 13px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(state.toast.text, 605, 666);
+    }
+  }
+
+  function renderReport() {
+    drawGridBackground();
+    const c = currentCase();
+    const qObj = c.questions[state.currentQuestion];
+
+    drawPanel(220, 120, 760, 460, `FORENSIC REPORT (${state.currentQuestion + 1}/${c.questions.length})`, C.cyan);
+    wrapText(qObj.q, 255, 180, 690, 26, C.text, "bold 18px Consolas, monospace");
+
+    qObj.options.forEach((opt, idx) => {
+      const oy = 270 + idx * 72;
+      drawButton(`ans_${idx}`, 255, oy, 690, 52, opt, C.cyan, () => {
+        state.reportAnswers.push(idx === qObj.answer);
+        if (idx === qObj.answer) {
+          state.score += 300;
+          sfx.clue();
+        } else {
+          sfx.error();
+        }
+        if (state.currentQuestion + 1 < c.questions.length) {
+          state.currentQuestion++;
+        } else {
+          state.score += Math.floor(state.timeLeft * 2) + state.integrity * 3;
+          sfx.win();
+          state.screen = "RESULT";
+        }
+      });
+    });
+
+    drawButton("back_play", 255, 515, 180, 40, "< BACK TO LAB", C.muted, () => {
+      sfx.click();
+      state.screen = "PLAY";
+    });
+  }
+
+  function renderResult() {
+    drawGridBackground();
+    const correctCount = state.reportAnswers.filter(Boolean).length;
+    const totalQ = currentCase().questions.length;
+    const rank =
+      correctCount === totalQ && state.clues.length === 3
+        ? "S"
+        : correctCount >= 2
+        ? "A"
+        : "B";
+
+    drawPanel(260, 130, 680, 450, "INVESTIGATION COMPLETE", C.green);
+
+    ctx.fillStyle = C.green;
+    ctx.font = "bold 72px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`RANK ${rank}`, W / 2, 235);
+
+    ctx.fillStyle = C.text;
+    ctx.font = "18px Consolas, monospace";
+    ctx.fillText(`Final Score: ${state.score}`, W / 2, 310);
+    ctx.fillText(`Evidence Logged: ${state.clues.length} / 3`, W / 2, 345);
+    ctx.fillText(`Report Accuracy: ${correctCount} / ${totalQ}`, W / 2, 380);
+
+    drawButton("btn_menu", 380, 460, 200, 48, "CASE SELECT", C.cyan, () => {
+      sfx.click();
+      state.screen = "TITLE";
+    });
+
+    const nextIdx = (state.caseIdx + 1) % CASES.length;
+    drawButton("btn_next", 620, 460, 200, 48, "NEXT CASE >", C.green, () => {
+      startCase(nextIdx);
+    });
+  }
+
+  // --- Main Loop ---
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - lastTime) / 1000);
+    lastTime = now;
+
+    state.scanY = (state.scanY + 110 * dt) % H;
+    if (state.toast.timer > 0) state.toast.timer -= dt;
+
+    if (state.screen === "PLAY") {
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      if (state.timeLeft <= 0 || state.integrity <= 0) {
+        sfx.error();
+        state.screen = "REPORT";
+      }
+    }
+
+    state.buttons = [];
+    if (state.screen === "TITLE") renderTitle();
+    else if (state.screen === "PLAY") renderPlay();
+    else if (state.screen === "REPORT") renderReport();
+    else if (state.screen === "RESULT") renderResult();
+
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
