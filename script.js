@@ -467,21 +467,127 @@
   function renderInstructions() {
     drawGridBackground();
 
-    drawPanel(200, 100, 800, 500, "FORENSIC WORKSTATION // INSTRUCTIONS", C.cyan);
+    drawPanel(110, 55, 980, 610, "FORENSIC WORKSTATION // BEGINNER GUIDE", C.cyan);
 
-    const steps = [
-      "1. SELECT A CASE: Click PLAY from the home screen and choose an incident file.",
-      "2. INSPECT EVIDENCE NODES: Use the left panel to switch between LOGS, HEX, and HASHES.",
-      "3. LOG CLUES: Click suspicious log entries, magic-byte hex headers, or mismatched hashes.",
-      "4. PROTECT INTEGRITY: False positives reduce Evidence Integrity by 10%.",
-      "5. SUBMIT REPORT: Click SUBMIT REPORT when ready to answer the final questions."
-    ];
+    // Section 1: Controls & Objectives
+    drawPanel(135, 105, 450, 210, "CONTROLS", C.border);
+    wrapText(
+      "• MOUSE CLICK: Select Evidence Nodes (Logs, Hex, Hash) on the left panel.",
+      152,
+      148,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "• CLICK TO FLAG: Click suspicious log lines, magic bytes, or mismatched hashes to log them.",
+      152,
+      198,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "• SUBMIT REPORT: Click the green button at the top-right when ready to answer.",
+      152,
+      250,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
 
-    steps.forEach((line, idx) => {
-      wrapText(line, 235, 165 + idx * 62, 730, 22, C.text, "15px Consolas, monospace");
-    });
+    drawPanel(615, 105, 450, 210, "OBJECTIVES", C.border);
+    wrapText(
+      "1. Examine all 3 virtual evidence nodes in the case.",
+      632,
+      148,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "2. Trace the intrusion path (how the attacker got in, what file was used, and where data went).",
+      632,
+      188,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "3. Log all 3 clues and pass the final Forensic Report.",
+      632,
+      250,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
 
-    drawButton("inst_back", 500, 520, 200, 46, "< BACK TO HOME", C.cyan, () => {
+    // Section 2: How to Examine Evidence & Rules
+    drawPanel(135, 335, 450, 235, "HOW TO EXAMINE EVIDENCE", C.border);
+    wrapText(
+      "• LOGS: Look for unusual logins, unknown IPs, or USB mounts.",
+      152,
+      378,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "• HEX: Match the target magic bytes (e.g., 25 50 44 46 for PDF, 50 4B 03 04 for ZIP).",
+      152,
+      428,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "• HASH: Compare EXP vs. ACT hashes. Flag any [MISMATCH].",
+      152,
+      490,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+
+    drawPanel(615, 335, 450, 235, "INVESTIGATION RULES", C.border);
+    wrapText(
+      "• INTEGRITY: Clicking normal/safe items causes a false positive (-10% Integrity).",
+      632,
+      378,
+      415,
+      20,
+      C.amber,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "• TIME LIMIT: Finish before the timer hits 0:00 or Integrity reaches 0%.",
+      632,
+      438,
+      415,
+      20,
+      C.text,
+      "13px Consolas, monospace"
+    );
+    wrapText(
+      "• SCORING: Earn points for each clue logged, correct report answers, and time left.",
+      632,
+      498,
+      415,
+      20,
+      C.green,
+      "13px Consolas, monospace"
+    );
+
+    drawButton("inst_back", 500, 595, 200, 46, "< BACK TO HOME", C.cyan, () => {
       sfx.click();
       state.screen = "TITLE";
     });
