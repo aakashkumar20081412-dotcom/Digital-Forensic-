@@ -68,8 +68,9 @@
       id: 1,
       title: "LEVEL 1: FORENSIC TRAINING",
       brief:
-        "Confidential R&D blueprints were leaked from Workstation-04 at 02:14 UTC. Inspect the disk image, auth logs, and hash manifest to identify the exfiltration method.",
-      timeLimit: 180,
+        "Beginner training: Learn to inspect logs, carve hex headers, and verify hashes with unlimited time. Trace how blueprints were leaked from Workstation-04.",
+      timeLimit: 0,
+      isTraining: true,
       nodes: [
         {
           id: "auth",
@@ -666,10 +667,15 @@
     ctx.textBaseline = "middle";
     ctx.fillText(c.title, 32, 41);
 
-    const mins = Math.floor(state.timeLeft / 60);
-    const secs = Math.floor(state.timeLeft % 60).toString().padStart(2, "0");
-    ctx.fillStyle = state.timeLeft < 30 ? C.red : C.amber;
-    ctx.fillText(`TIME: ${mins}:${secs}`, 440, 41);
+    if (c.isTraining) {
+      ctx.fillStyle = C.green;
+      ctx.fillText("TIME: UNLIMITED", 440, 41);
+    } else {
+      const mins = Math.floor(state.timeLeft / 60);
+      const secs = Math.floor(state.timeLeft % 60).toString().padStart(2, "0");
+      ctx.fillStyle = state.timeLeft < 30 ? C.red : C.amber;
+      ctx.fillText(`TIME: ${mins}:${secs}`, 440, 41);
+    }
 
     ctx.fillStyle = C.green;
     ctx.fillText(`SCORE: ${state.score}`, 610, 41);
@@ -764,6 +770,9 @@
         registerBtn(id, 318, ly, 574, 44, () => {
           if (line.suspicious) {
             addClue(line.clueId, line.clueLabel);
+          } else if (c.isTraining) {
+            sfx.error();
+            showToast("Training Hint: Normal activity. Look for ALERT or USB.", C.amber);
           } else {
             state.integrity = Math.max(0, state.integrity - 10);
             sfx.error();
@@ -1028,10 +1037,12 @@
     if (state.toast.timer > 0) state.toast.timer -= dt;
 
     if (state.screen === "PLAY") {
-      state.timeLeft = Math.max(0, state.timeLeft - dt);
-      if (state.timeLeft <= 0 || state.integrity <= 0) {
-        sfx.error();
-        state.screen = "REPORT";
+      if (!currentCase().isTraining) {
+        state.timeLeft = Math.max(0, state.timeLeft - dt);
+        if (state.timeLeft <= 0 || state.integrity <= 0) {
+          sfx.error();
+          state.screen = "REPORT";
+        }
       }
     }
 
