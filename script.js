@@ -294,10 +294,34 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, y, w, h);
 
+    // Subtle forensic HUD corner brackets
+    const bLen = 8;
+    ctx.strokeStyle = C.cyan;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x, y + bLen);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + bLen, y);
+    // Top-right
+    ctx.moveTo(x + w - bLen, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + bLen);
+    // Bottom-left
+    ctx.moveTo(x, y + h - bLen);
+    ctx.lineTo(x, y + h);
+    ctx.lineTo(x + bLen, y + h);
+    // Bottom-right
+    ctx.moveTo(x + w - bLen, y + h);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + w, y + h - bLen);
+    ctx.stroke();
+
     if (title) {
       ctx.fillStyle = C.panelAlt;
-      ctx.fillRect(x, y, w, 30);
+      ctx.fillRect(x + 1, y + 1, w - 2, 29);
       ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(x, y + 30);
       ctx.lineTo(x + w, y + 30);
@@ -499,10 +523,15 @@
       ctx.fillStyle = C.muted;
       ctx.font = "13px Consolas, monospace";
       ctx.textAlign = "left";
-      ctx.fillText(`Locate & carve magic header: ${node.magicLabel}`, 318, 130);
+      ctx.fillText(`Locate & carve magic header: ${node.magicLabel}`, 318, 126);
+
+      // Forensic Hex Column Header
+      ctx.fillStyle = C.cyan;
+      ctx.font = "bold 11px Consolas, monospace";
+      ctx.fillText("OFFSET    HEXADECIMAL                ASCII", 332, 148);
 
       node.rows.forEach((row, idx) => {
-        const ry = 160 + idx * 60;
+        const ry = 166 + idx * 60;
         const carved = state.clues.some((cl) => cl.id === node.clueId) && row.target;
         const id = `hex_${idx}`;
         const hovered = state.hoverId === id;
@@ -571,6 +600,12 @@
         ctx.fillStyle = ent.mismatch ? C.amber : C.text;
         ctx.fillText(`ACT: ${ent.actual}`, 332, ey + 47);
 
+        // Verification status badge
+        ctx.fillStyle = ent.mismatch ? C.red : C.green;
+        ctx.font = "bold 12px Consolas, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText(ent.mismatch ? "[MISMATCH]" : "[VERIFIED]", 876, ey + 14);
+
         registerBtn(id, 318, ey, 574, 68, () => {
           if (ent.mismatch) {
             addClue(ent.clueId, ent.clueLabel);
@@ -583,13 +618,19 @@
       });
     }
 
-    // Right Panel: Collected Clues
+    // Right Panel: Collected Clues & Chain of Custody
     drawPanel(924, 82, 260, 622, `EVIDENCE (${state.clues.length}/3)`, C.border);
+    ctx.fillStyle = C.muted;
+    ctx.font = "11px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("WRITE-BLOCKER: ACTIVE", 938, 122);
+    ctx.fillText("CUSTODY: VERIFIED", 938, 138);
+
     if (state.clues.length === 0) {
-      wrapText("No clues logged yet. Inspect nodes in the workbench.", 940, 130, 228, 18, C.muted, "13px Consolas, monospace");
+      wrapText("No clues logged yet. Inspect nodes in the workbench.", 940, 165, 228, 18, C.muted, "13px Consolas, monospace");
     } else {
       state.clues.forEach((cl, idx) => {
-        const cy = 126 + idx * 64;
+        const cy = 160 + idx * 64;
         ctx.fillStyle = "rgba(0, 255, 136, 0.08)";
         ctx.fillRect(938, cy, 232, 52);
         ctx.strokeStyle = C.green;
