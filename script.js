@@ -293,8 +293,14 @@
     scanlinesEnabled: savedSettings.scanlinesEnabled !== false,
     blockerY: 160,
     blockerDir: 1,
-    paused: false
+    paused: false,
+    transitionAlpha: 0
   };
+
+  function setScreen(next) {
+    state.screen = next;
+    state.transitionAlpha = 0.65;
+  }
 
   function currentCase() {
     return CASES[state.caseIdx];
@@ -318,7 +324,7 @@
   function startCase(idx) {
     state.caseIdx = idx;
     const c = currentCase();
-    state.screen = "PLAY";
+    setScreen("PLAY");
     state.selectedNodeIdx = 0;
     state.timeLeft = c.timeLimit;
     state.integrity = 100;
@@ -1232,6 +1238,7 @@
 
     state.scanY = (state.scanY + 110 * dt) % H;
     if (state.toast.timer > 0) state.toast.timer -= dt;
+    if (state.transitionAlpha > 0) state.transitionAlpha = Math.max(0, state.transitionAlpha - dt * 2.2);
 
     if (state.screen === "PLAY" && !state.paused) {
       if (!currentCase().isTraining) {
@@ -1264,6 +1271,12 @@
     else if (state.screen === "PLAY") renderPlay();
     else if (state.screen === "REPORT") renderReport();
     else if (state.screen === "RESULT") renderResult();
+
+    // Smooth screen transition fade
+    if (state.transitionAlpha > 0) {
+      ctx.fillStyle = `rgba(8, 13, 22, ${state.transitionAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     requestAnimationFrame(loop);
   }
