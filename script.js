@@ -966,18 +966,40 @@
 
       // Intrusion Path Summary Box
       const py = 385;
-      drawPanel(938, py, 232, 150, "INTRUSION PATH", state.connectedPath.length === 3 ? C.green : C.border);
+      drawPanel(938, py, 232, 130, "INTRUSION PATH", state.connectedPath.length === 3 ? C.green : C.border);
       if (state.connectedPath.length === 0) {
-        wrapText("Select discovered clues above in order to build the attack path.", 950, py + 42, 208, 17, C.muted, "12px Consolas, monospace");
+        wrapText("Select discovered clues above in order to build the attack path.", 950, py + 40, 208, 17, C.muted, "12px Consolas, monospace");
       } else {
         state.connectedPath.forEach((cid, i) => {
           const cObj = state.clues.find((x) => x.id === cid);
           if (cObj) {
-            wrapText(`${i + 1}. ${cObj.label}`, 950, py + 40 + i * 32, 208, 15, C.green, "11px Consolas, monospace");
+            wrapText(`${i + 1}. ${cObj.label}`, 950, py + 38 + i * 28, 208, 14, C.green, "11px Consolas, monospace");
           }
         });
       }
     }
+
+    // Remaining Objectives & Investigation Progress
+    const oy = 528;
+    drawPanel(938, oy, 232, 160, "OBJECTIVES", C.cyan);
+    const obj1Done = state.clues.length === 3;
+    const obj2Done = state.connectedPath.length === 3;
+    ctx.font = "12px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+
+    ctx.fillStyle = obj1Done ? C.green : C.text;
+    ctx.fillText(`${obj1Done ? "[✓]" : "[ ]"} Collect Clues (${state.clues.length}/3)`, 950, oy + 42);
+
+    ctx.fillStyle = obj2Done ? C.green : C.text;
+    ctx.fillText(`${obj2Done ? "[✓]" : "[ ]"} Link Path (${state.connectedPath.length}/3)`, 950, oy + 72);
+
+    ctx.fillStyle = C.amber;
+    ctx.fillText("[ ] Submit Final Report", 950, oy + 102);
+
+    const progressPct = Math.round(((state.clues.length + state.connectedPath.length) / 6) * 100);
+    ctx.fillStyle = C.cyan;
+    ctx.fillText(`PROGRESS: ${progressPct}%`, 950, oy + 132);
 
     // Draw Moving Anti-Forensics Blocker over Workbench in Level 2
     if (blockerActive) {
