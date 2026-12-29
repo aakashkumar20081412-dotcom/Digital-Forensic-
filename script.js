@@ -979,6 +979,9 @@
         if (state.currentQuestion + 1 < c.questions.length) {
           state.currentQuestion++;
         } else {
+          if (state.connectedPath.length === 3) {
+            state.score += 200; // Intrusion Path Completion Bonus
+          }
           state.score += Math.floor(state.timeLeft * 2) + state.integrity * 3;
           sfx.win();
           state.screen = "RESULT";
@@ -994,35 +997,46 @@
 
   function renderResult() {
     drawGridBackground();
+    const c = currentCase();
     const correctCount = state.reportAnswers.filter(Boolean).length;
-    const totalQ = currentCase().questions.length;
+    const totalQ = c.questions.length;
+    const pathComplete = state.connectedPath.length === 3;
     const rank =
-      correctCount === totalQ && state.clues.length === 3
+      correctCount === totalQ && state.clues.length === 3 && pathComplete
         ? "S"
         : correctCount >= 2
         ? "A"
         : "B";
 
-    drawPanel(260, 130, 680, 450, "INVESTIGATION COMPLETE", C.green);
+    const headerTitle = c.id === 1 ? "LEVEL 1 VICTORY // TRAINING COMPLETE" : "LEVEL 2 VICTORY // CASE CLOSED";
+    drawPanel(240, 110, 720, 490, headerTitle, C.green);
 
     ctx.fillStyle = C.green;
-    ctx.font = "bold 72px Consolas, monospace";
+    ctx.font = "bold 68px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`RANK ${rank}`, W / 2, 235);
+    ctx.fillText(`RANK ${rank}`, W / 2, 205);
+
+    ctx.fillStyle = C.cyan;
+    ctx.font = "bold 20px Consolas, monospace";
+    ctx.fillText(`FINAL SCORE: ${state.score}`, W / 2, 270);
 
     ctx.fillStyle = C.text;
-    ctx.font = "18px Consolas, monospace";
-    ctx.fillText(`Final Score: ${state.score}`, W / 2, 310);
-    ctx.fillText(`Evidence Logged: ${state.clues.length} / 3`, W / 2, 345);
-    ctx.fillText(`Report Accuracy: ${correctCount} / ${totalQ}`, W / 2, 380);
+    ctx.font = "16px Consolas, monospace";
+    ctx.fillText(`Evidence Analyzed: ${state.clues.length} / 3  (+${state.clues.length * 250} pts)`, W / 2, 315);
+    ctx.fillText(
+      `Intrusion Path Linked: ${state.connectedPath.length} / 3  (${pathComplete ? "+200 Bonus" : "Incomplete"})`,
+      W / 2,
+      350
+    );
+    ctx.fillText(`Report Accuracy: ${correctCount} / ${totalQ}  (+${correctCount * 300} pts)`, W / 2, 385);
 
-    drawButton("btn_menu", 380, 460, 200, 48, "CASE SELECT", C.cyan, () => {
+    drawButton("btn_menu", 360, 470, 210, 48, "LEVEL SELECT", C.cyan, () => {
       sfx.click();
-      state.screen = "TITLE";
+      state.screen = "CASES";
     });
 
     const nextIdx = (state.caseIdx + 1) % CASES.length;
-    drawButton("btn_next", 620, 460, 200, 48, "NEXT CASE >", C.green, () => {
+    drawButton("btn_next", 630, 470, 210, 48, "NEXT LEVEL >", C.green, () => {
       startCase(nextIdx);
     });
   }
