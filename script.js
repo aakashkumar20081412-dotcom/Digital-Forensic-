@@ -230,6 +230,7 @@
     reportAnswers: [],
     currentQuestion: 0,
     toast: { text: "", color: C.cyan, timer: 0 },
+    failReason: "",
     hoverId: null,
     buttons: [],
     scanY: 0,
@@ -269,6 +270,7 @@
     state.connectedPath = [];
     state.selectedClue = null;
     state.reportAnswers = [];
+    state.failReason = "";
     state.currentQuestion = 0;
     showToast(`Loaded ${c.title}`, C.cyan);
     sfx.click();
@@ -1072,20 +1074,26 @@
     const correctCount = state.reportAnswers.filter(Boolean).length;
     const totalQ = c.questions.length;
     const pathComplete = state.connectedPath.length === 3;
-    const rank =
-      correctCount === totalQ && state.clues.length === 3 && pathComplete
-        ? "S"
-        : correctCount >= 2
-        ? "A"
-        : "B";
+    const isFailed = Boolean(state.failReason) || correctCount < 2;
 
-    const headerTitle = c.id === 1 ? "LEVEL 1 VICTORY // TRAINING COMPLETE" : "LEVEL 2 VICTORY // CASE CLOSED";
-    drawPanel(240, 110, 720, 490, headerTitle, C.green);
+    const rank = isFailed
+      ? "F"
+      : correctCount === totalQ && state.clues.length === 3 && pathComplete
+      ? "S"
+      : "A";
 
-    ctx.fillStyle = C.green;
+    const headerTitle = isFailed
+      ? `INVESTIGATION FAILED // ${state.failReason || "INSUFFICIENT ACCURACY"}`
+      : c.id === 1
+      ? "LEVEL 1 VICTORY // TRAINING COMPLETE"
+      : "LEVEL 2 VICTORY // CASE CLOSED";
+
+    drawPanel(220, 110, 760, 490, headerTitle, isFailed ? C.red : C.green);
+
+    ctx.fillStyle = isFailed ? C.red : C.green;
     ctx.font = "bold 68px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`RANK ${rank}`, W / 2, 205);
+    ctx.fillText(isFailed ? "FAILED" : `RANK ${rank}`, W / 2, 205);
 
     ctx.fillStyle = C.cyan;
     ctx.font = "bold 20px Consolas, monospace";
@@ -1101,13 +1109,17 @@
     );
     ctx.fillText(`Report Accuracy: ${correctCount} / ${totalQ}  (+${correctCount * 300} pts)`, W / 2, 385);
 
-    drawButton("btn_menu", 360, 470, 210, 48, "LEVEL SELECT", C.cyan, () => {
+    drawButton("btn_replay", 260, 470, 200, 48, "REPLAY LEVEL", C.amber, () => {
+      startCase(state.caseIdx);
+    });
+
+    drawButton("btn_menu", 500, 470, 200, 48, "LEVEL SELECT", C.cyan, () => {
       sfx.click();
       state.screen = "CASES";
     });
 
     const nextIdx = (state.caseIdx + 1) % CASES.length;
-    drawButton("btn_next", 630, 470, 210, 48, "NEXT LEVEL >", C.green, () => {
+    drawButton("btn_next", 740, 470, 200, 48, "NEXT LEVEL >", C.green, () => {
       startCase(nextIdx);
     });
   }
@@ -1132,9 +1144,14 @@
           state.blockerY = 140;
           state.blockerDir = 1;
         }
-        if (state.timeLeft <= 0 || state.integrity <= 0) {
+        if (state.timeLeft <= 0) {
+          state.failReason = "TIME EXPIRED";
           sfx.error();
-          state.screen = "REPORT";
+          state.screen = "RESULT";
+        } else if (state.integrity <= 0) {
+          state.failReason = "INTEGRITY LOST";
+          sfx.error();
+          state.screen = "RESULT";
         }
       }
     }
