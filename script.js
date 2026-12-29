@@ -143,8 +143,10 @@
       id: 2,
       title: "LEVEL 2: INTRUSION INVESTIGATION",
       brief:
-        "Finance-PC09 was compromised at 14:40 UTC. Trace the initial phishing attachment, C2 beacon IP, and malicious payload hash.",
-      timeLimit: 180,
+        "Finance-PC09 was compromised at 14:40 UTC. Beat the 90s timer, avoid the moving anti-forensics blocker, and link clues in exact attack order.",
+      timeLimit: 90,
+      isTraining: false,
+      expectedPath: ["c_zip", "c_ransom", "c_c2"],
       nodes: [
         {
           id: "pcap",
@@ -231,7 +233,9 @@
     hoverId: null,
     buttons: [],
     scanY: 0,
-    scanlinesEnabled: true
+    scanlinesEnabled: true,
+    blockerY: 160,
+    blockerDir: 1
   };
 
   function currentCase() {
@@ -694,7 +698,11 @@
       state.reportAnswers = [];
     });
 
-    // Left Panel: Virtual Evidence Nodes & Connections
+    // Moving Anti-Forensics Blocker in Level 2
+    const blockerActive = !c.isTraining;
+    const blockerH = 38;
+    const isBlockedAt = (y, h) =>
+      blockerActive && state.blockerY < y + h && state.blockerY + blockerH > y;
     drawPanel(16, 82, 270, 420, "EVIDENCE TOPOLOGY", C.border);
 
     // Draw connection lines between virtual evidence nodes
@@ -768,15 +776,21 @@
         ctx.fillText(line.text, 330, ly + 22);
 
         registerBtn(id, 318, ly, 574, 44, () => {
+          if (isBlockedAt(ly, 44)) {
+            state.integrity = Math.max(0, state.integrity - 5);
+            sfx.error();
+            showToast("BLOCKED BY ANTI-FORENSICS! Time your click (-5% Integrity)", C.red);
+            return;
+          }
           if (line.suspicious) {
             addClue(line.clueId, line.clueLabel);
           } else if (c.isTraining) {
             sfx.error();
             showToast("Training Hint: Normal activity. Look for ALERT or USB.", C.amber);
           } else {
-            state.integrity = Math.max(0, state.integrity - 10);
+            state.integrity = Math.max(0, state.integrity - 15);
             sfx.error();
-            showToast("False positive! Evidence integrity -10%", C.red);
+            showToast("False positive! Evidence integrity -15%", C.red);
           }
         });
       });
@@ -819,12 +833,18 @@
         ctx.fillText(row.ascii, 700, ry + 24);
 
         registerBtn(id, 318, ry, 574, 48, () => {
+          if (isBlockedAt(ry, 48)) {
+            state.integrity = Math.max(0, state.integrity - 5);
+            sfx.error();
+            showToast("BLOCKED BY ANTI-FORENSICS! Time your click (-5% Integrity)", C.red);
+            return;
+          }
           if (row.target) {
             addClue(node.clueId, node.clueLabel);
           } else {
-            state.integrity = Math.max(0, state.integrity - 10);
+            state.integrity = Math.max(0, state.integrity - (c.isTraining ? 0 : 15));
             sfx.error();
-            showToast("Invalid sector carved! Integrity -10%", C.red);
+            showToast(c.isTraining ? "Training Hint: Look for %PDF-1.7 (25 50 44 46)." : "Invalid sector carved! Integrity -15%", C.red);
           }
         });
       });
@@ -868,12 +888,18 @@
         ctx.fillText(ent.mismatch ? "[MISMATCH]" : "[VERIFIED]", 876, ey + 14);
 
         registerBtn(id, 318, ey, 574, 68, () => {
+          if (isBlockedAt(ey, 68)) {
+            state.integrity = Math.max(0, state.integrity - 5);
+            sfx.error();
+            showToast("BLOCKED BY ANTI-FORENSICS! Time your click (-5% Integrity)", C.red);
+            return;
+          }
           if (ent.mismatch) {
             addClue(ent.clueId, ent.clueLabel);
           } else {
-            state.integrity = Math.max(0, state.integrity - 10);
+            state.integrity = Math.max(0, state.integrity - (c.isTraining ? 0 : 15));
             sfx.error();
-            showToast("Hash matches baseline! Integrity -10%", C.red);
+            showToast(c.isTraining ? "Training Hint: EXP and ACT hashes match here." : "Hash matches baseline! Integrity -15%", C.red);
           }
         });
       });
@@ -921,7 +947,16 @@
             sfx.click();
             return;
           }
-          // Connect clue to intrusion path
+          // Connect clue to intrusion path (Level 2 enforces exact chronological order)
+          if (c.expectedPath) {
+            const nextExpected = c.expectedPath[state.connectedPath.length];
+            if (cl.id !== nextExpected) {
+              state.integrity = Math.max(0, state.integrity - 10);
+              sfx.error();
+              showToast("INVALID SEQUENCE! Link clues in attack order (-10%)", C.red);
+              return;
+            }
+          }
           state.connectedPath.push(cl.id);
           state.score += 100;
           sfx.clue();
@@ -942,6 +977,20 @@
           }
         });
       }
+    }
+
+    // Draw Moving Anti-Forensics Blocker over Workbench in Level 2
+    if (blockerActive) {
+      ctx.fillStyle = "rgba(255, 51, 102, 0.22)";
+      ctx.fillRect(306, state.blockerY, 598, blockerH);
+      ctx.strokeStyle = C.red;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(306, state.blockerY, 598, blockerH);
+      ctx.fillStyle = C.red;
+      ctx.font = "bold 11px Consolas, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText("ANTI-FORENSICS BLOCKER // DO NOT CLICK", 894, state.blockerY + blockerH / 2);
     }
 
     // Toast Notification
@@ -1053,6 +1102,14 @@
     if (state.screen === "PLAY") {
       if (!currentCase().isTraining) {
         state.timeLeft = Math.max(0, state.timeLeft - dt);
+        state.blockerY += state.blockerDir * 135 * dt;
+        if (state.blockerY >= 410) {
+          state.blockerY = 410;
+          state.blockerDir = -1;
+        } else if (state.blockerY <= 140) {
+          state.blockerY = 140;
+          state.blockerDir = 1;
+        }
         if (state.timeLeft <= 0 || state.integrity <= 0) {
           sfx.error();
           state.screen = "REPORT";
