@@ -66,9 +66,9 @@
   const CASES = [
     {
       id: 1,
-      title: "CASE 01: THE INSIDER LEAK",
+      title: "LEVEL 1: FORENSIC TRAINING",
       brief:
-        "Confidential R&D blueprints were leaked from Workstation-04 at 02:14 UTC. Inspect the disk image, auth logs, and packet capture to identify the exfiltration method and culprit.",
+        "Confidential R&D blueprints were leaked from Workstation-04 at 02:14 UTC. Inspect the disk image, auth logs, and hash manifest to identify the exfiltration method.",
       timeLimit: 180,
       nodes: [
         {
@@ -131,9 +131,9 @@
     },
     {
       id: 2,
-      title: "CASE 02: RANSOMWARE PATIENT ZERO",
+      title: "LEVEL 2: INTRUSION INVESTIGATION",
       brief:
-        "Finance-PC09 was encrypted at 14:40 UTC. Trace the initial phishing attachment, C2 beacon IP, and malicious payload hash.",
+        "Finance-PC09 was compromised at 14:40 UTC. Trace the initial phishing attachment, C2 beacon IP, and malicious payload hash.",
       timeLimit: 180,
       nodes: [
         {
@@ -442,18 +442,23 @@
     ctx.fillStyle = C.cyan;
     ctx.font = "bold 30px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("SELECT INVESTIGATION CASE", W / 2, 115);
+    ctx.fillText("LEVEL SELECTION", W / 2, 115);
 
-    drawPanel(220, 165, 760, 355, "ACTIVE CASE FILES", C.cyan);
+    drawPanel(220, 165, 760, 355, "SELECT A FORENSIC LEVEL (2 LEVELS)", C.cyan);
 
     CASES.forEach((c, idx) => {
       const cy = 220 + idx * 135;
       drawPanel(245, cy, 710, 110, c.title, C.border);
       wrapText(c.brief, 260, cy + 40, 500, 18, C.text, "13px Consolas, monospace");
-      drawButton(`start_${c.id}`, 780, cy + 44, 155, 42, "INVESTIGATE >", C.green, () => startCase(idx));
+      drawButton(`start_${c.id}`, 780, cy + 44, 155, 42, "START LEVEL >", C.green, () => startCase(idx));
     });
 
-    drawButton("cases_back", 500, 555, 200, 46, "< BACK TO HOME", C.muted, () => {
+    drawButton("cases_back", 360, 555, 210, 46, "< BACK", C.muted, () => {
+      sfx.click();
+      state.screen = "TITLE";
+    });
+
+    drawButton("cases_home", 630, 555, 210, 46, "HOME", C.cyan, () => {
       sfx.click();
       state.screen = "TITLE";
     });
