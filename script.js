@@ -7,19 +7,19 @@
   const W = 1200;
   const H = 720;
 
-  // Color palette
+  // Color palette (high-contrast cyber-forensics)
   const C = {
-    bg: "#080d16",
-    panel: "#0d1524",
-    panelAlt: "#111c30",
-    border: "#1f3554",
-    cyan: "#00f0ff",
-    green: "#00ff88",
-    amber: "#ffb800",
-    red: "#ff3366",
-    text: "#d8f3ff",
-    muted: "#708ca8",
-    dark: "#05080f"
+    bg: "#050811",
+    panel: "#0b1322",
+    panelAlt: "#101c33",
+    border: "#274973",
+    cyan: "#00f7ff",
+    green: "#00ff9d",
+    amber: "#ffc800",
+    red: "#ff2e63",
+    text: "#eef8ff",
+    muted: "#8fb3d4",
+    dark: "#03050a"
   };
 
   // --- Web Audio Synthesizer & Ambient Music (zero external assets) ---
@@ -431,10 +431,16 @@
 
   function drawButton(id, x, y, w, h, label, accent = C.cyan, onClick = null) {
     const hovered = state.hoverId === id;
-    ctx.fillStyle = hovered ? "rgba(0, 240, 255, 0.16)" : C.panelAlt;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+    ctx.save();
+    if (hovered) {
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 10 + pulse * 6;
+    }
+    ctx.fillStyle = hovered ? "rgba(0, 247, 255, 0.22)" : C.panelAlt;
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = hovered ? accent : C.border;
-    ctx.lineWidth = hovered ? 2 : 1.2;
+    ctx.lineWidth = hovered ? 2.2 : 1.3;
     ctx.strokeRect(x, y, w, h);
 
     ctx.fillStyle = hovered ? "#ffffff" : accent;
@@ -442,6 +448,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, x + w / 2, y + h / 2);
+    ctx.restore();
 
     if (onClick) registerBtn(id, x, y, w, h, onClick);
   }
@@ -789,11 +796,12 @@
       blockerActive && state.blockerY < y + h && state.blockerY + blockerH > y;
     drawPanel(16, 82, 270, 420, "EVIDENCE TOPOLOGY", C.border);
 
-    // Draw connection lines between virtual evidence nodes
+    // Draw animated connection lines between virtual evidence nodes
     ctx.save();
-    ctx.strokeStyle = "rgba(0, 240, 255, 0.35)";
+    ctx.strokeStyle = "rgba(0, 247, 255, 0.45)";
     ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -(performance.now() * 0.03);
     ctx.beginPath();
     ctx.moveTo(151, 156);
     ctx.lineTo(151, 350);
