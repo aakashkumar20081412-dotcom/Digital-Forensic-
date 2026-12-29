@@ -222,6 +222,8 @@
     integrity: 100,
     score: 0,
     clues: [], // { id, label }
+    connectedPath: [], // ordered clue ids
+    selectedClue: null,
     reportAnswers: [],
     currentQuestion: 0,
     toast: { text: "", color: C.cyan, timer: 0 },
@@ -259,6 +261,8 @@
     state.integrity = 100;
     state.score = 0;
     state.clues = [];
+    state.connectedPath = [];
+    state.selectedClue = null;
     state.reportAnswers = [];
     state.currentQuestion = 0;
     showToast(`Loaded ${c.title}`, C.cyan);
@@ -866,7 +870,7 @@
       });
     }
 
-    // Right Panel: Collected Clues & Chain of Custody
+    // Right Panel: Collected Clues, Analysis & Intrusion Path Builder
     drawPanel(924, 82, 260, 622, `EVIDENCE (${state.clues.length}/3)`, C.border);
     ctx.fillStyle = C.muted;
     ctx.font = "11px Consolas, monospace";
@@ -877,14 +881,58 @@
     if (state.clues.length === 0) {
       wrapText("No clues logged yet. Inspect nodes in the workbench.", 940, 165, 228, 18, C.muted, "13px Consolas, monospace");
     } else {
+      ctx.fillStyle = C.cyan;
+      ctx.font = "bold 11px Consolas, monospace";
+      ctx.fillText("CLICK CLUES TO LINK PATH:", 938, 158);
+
       state.clues.forEach((cl, idx) => {
-        const cy = 160 + idx * 64;
-        ctx.fillStyle = "rgba(0, 255, 136, 0.08)";
-        ctx.fillRect(938, cy, 232, 52);
-        ctx.strokeStyle = C.green;
-        ctx.strokeRect(938, cy, 232, 52);
-        wrapText(`✓ ${cl.label}`, 948, cy + 10, 212, 16, C.green, "12px Consolas, monospace");
+        const cy = 172 + idx * 66;
+        const isLinked = state.connectedPath.includes(cl.id);
+        const isSelected = state.selectedClue === cl.id;
+        const id = `clue_${cl.id}`;
+        const hovered = state.hoverId === id;
+
+        ctx.fillStyle = isLinked
+          ? "rgba(0, 255, 136, 0.16)"
+          : isSelected || hovered
+          ? "rgba(0, 240, 255, 0.14)"
+          : C.panelAlt;
+        ctx.fillRect(938, cy, 232, 54);
+        ctx.strokeStyle = isLinked ? C.green : isSelected || hovered ? C.cyan : C.border;
+        ctx.lineWidth = isLinked || isSelected ? 2 : 1;
+        ctx.strokeRect(938, cy, 232, 54);
+
+        const prefix = isLinked ? `[#${state.connectedPath.indexOf(cl.id) + 1}] ` : "✓ ";
+        wrapText(`${prefix}${cl.label}`, 948, cy + 10, 212, 16, isLinked ? C.green : C.text, "12px Consolas, monospace");
+
+        registerBtn(id, 938, cy, 232, 54, () => {
+          state.selectedClue = cl.id;
+          if (isLinked) {
+            showToast(`Analyzed: ${cl.label} (Already linked)`, C.cyan);
+            sfx.click();
+            return;
+          }
+          // Connect clue to intrusion path
+          state.connectedPath.push(cl.id);
+          state.score += 100;
+          sfx.clue();
+          showToast(`LINKED STEP ${state.connectedPath.length}: ${cl.label}`, C.green);
+        });
       });
+
+      // Intrusion Path Summary Box
+      const py = 385;
+      drawPanel(938, py, 232, 150, "INTRUSION PATH", state.connectedPath.length === 3 ? C.green : C.border);
+      if (state.connectedPath.length === 0) {
+        wrapText("Select discovered clues above in order to build the attack path.", 950, py + 42, 208, 17, C.muted, "12px Consolas, monospace");
+      } else {
+        state.connectedPath.forEach((cid, i) => {
+          const cObj = state.clues.find((x) => x.id === cid);
+          if (cObj) {
+            wrapText(`${i + 1}. ${cObj.label}`, 950, py + 40 + i * 32, 208, 15, C.green, "11px Consolas, monospace");
+          }
+        });
+      }
     }
 
     // Toast Notification
