@@ -521,9 +521,9 @@
       state.screen = "CASES";
     });
 
-    drawButton("home_instructions", 430, 374, 340, 54, "INSTRUCTIONS", C.cyan, () => {
+    drawButton("home_instructions", 430, 374, 340, 54, "HOW TO PLAY", C.cyan, () => {
       sfx.click();
-      state.screen = "INSTRUCTIONS";
+      setScreen("INSTRUCTIONS");
     });
 
     drawButton("home_settings", 430, 448, 340, 54, "SETTINGS", C.amber, () => {
