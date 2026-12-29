@@ -22,17 +22,73 @@
     dark: "#05080f"
   };
 
-  // --- Web Audio Synthesizer (zero external assets) ---
+  // --- Web Audio Synthesizer & Ambient Music (zero external assets) ---
   let audioCtx = null;
-  let soundEnabled = true;
+  let musicGain = null;
+  let musicOsc = null;
+
+  const SETTINGS_KEY = "g0466_forensics_settings";
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { soundEnabled: true, musicEnabled: true, scanlinesEnabled: true };
+  }
+
+  const savedSettings = loadSettings();
+  let soundEnabled = savedSettings.soundEnabled !== false;
+  let musicEnabled = savedSettings.musicEnabled !== false;
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({
+          soundEnabled,
+          musicEnabled,
+          scanlinesEnabled: state.scanlinesEnabled
+        })
+      );
+    } catch (_) {}
+  }
+
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  }
+
+  function updateMusic() {
+    try {
+      if (!musicEnabled) {
+        if (musicOsc) {
+          musicOsc.stop();
+          musicOsc.disconnect();
+          musicOsc = null;
+        }
+        return;
+      }
+      ensureAudioCtx();
+      if (!musicOsc) {
+        musicOsc = audioCtx.createOscillator();
+        musicGain = audioCtx.createGain();
+        musicOsc.type = "sine";
+        musicOsc.frequency.setValueAtTime(65.41, audioCtx.currentTime); // Deep C2 cyber hum
+        musicGain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+        musicOsc.connect(musicGain);
+        musicGain.connect(audioCtx.destination);
+        musicOsc.start();
+      }
+    } catch (_) {}
+  }
 
   function playTone(freq, duration = 0.08, type = "sine", vol = 0.06) {
     if (!soundEnabled) return;
     try {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      ensureAudioCtx();
+      if (musicEnabled && !musicOsc) updateMusic();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = type;
@@ -234,7 +290,7 @@
     hoverId: null,
     buttons: [],
     scanY: 0,
-    scanlinesEnabled: true,
+    scanlinesEnabled: savedSettings.scanlinesEnabled !== false,
     blockerY: 160,
     blockerDir: 1,
     paused: false
@@ -633,25 +689,37 @@
     ctx.font = "16px Consolas, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("Audio Feedback (SFX):", 350, 250);
-    drawButton("set_sfx", 620, 226, 220, 48, soundEnabled ? "SFX: ON" : "SFX: OFF", soundEnabled ? C.green : C.red, () => {
+    ctx.fillText("Audio Feedback (SFX):", 350, 225);
+    drawButton("set_sfx", 620, 201, 220, 48, soundEnabled ? "SFX: ON" : "SFX: OFF", soundEnabled ? C.green : C.red, () => {
       soundEnabled = !soundEnabled;
+      saveSettings();
       sfx.click();
     });
 
     ctx.fillStyle = C.text;
     ctx.textAlign = "left";
-    ctx.fillText("CRT Scanline Overlay:", 350, 335);
+    ctx.fillText("Ambient Music:", 350, 295);
+    drawButton("set_music", 620, 271, 220, 48, musicEnabled ? "MUSIC: ON" : "MUSIC: OFF", musicEnabled ? C.green : C.red, () => {
+      musicEnabled = !musicEnabled;
+      updateMusic();
+      saveSettings();
+      sfx.click();
+    });
+
+    ctx.fillStyle = C.text;
+    ctx.textAlign = "left";
+    ctx.fillText("CRT Scanline Overlay:", 350, 365);
     drawButton(
       "set_scan",
       620,
-      311,
+      341,
       220,
       48,
       state.scanlinesEnabled ? "SCANLINES: ON" : "SCANLINES: OFF",
       state.scanlinesEnabled ? C.green : C.red,
       () => {
         state.scanlinesEnabled = !state.scanlinesEnabled;
+        saveSettings();
         sfx.click();
       }
     );
