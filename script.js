@@ -126,6 +126,15 @@
           q: "Which binary failed the SHA integrity check?",
           options: ["usb_sync.exe", "svchost.exe", "kernel32.dll"],
           answer: 0
+        },
+        {
+          q: "Identify the complete intrusion & exfiltration path:",
+          options: [
+            "RDP Brute Force -> svchost.exe -> kernel32.dll",
+            "USB Mount (m.vance) -> usb_sync.exe -> blueprint_v9.pdf",
+            "Phishing Email -> robocopy.exe -> 10.0.4.19"
+          ],
+          answer: 1
         }
       ]
     },
@@ -190,6 +199,15 @@
           q: "Which unknown executable was flagged in PROC_HASHES.sha?",
           options: ["explorer.exe", "chrome.exe", "crypt_lock.exe"],
           answer: 2
+        },
+        {
+          q: "Identify the complete intrusion & C2 path:",
+          options: [
+            "invoice_macro.zip -> crypt_lock.exe -> 185.220.101.42:4444",
+            "updates.microsoft.com -> explorer.exe -> 10.0.9.10",
+            "SMB Share -> chrome.exe -> 13.107.4.50"
+          ],
+          answer: 0
         }
       ]
     }
