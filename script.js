@@ -236,7 +236,8 @@
     scanY: 0,
     scanlinesEnabled: true,
     blockerY: 160,
-    blockerDir: 1
+    blockerDir: 1,
+    paused: false
   };
 
   function currentCase() {
@@ -271,6 +272,7 @@
     state.selectedClue = null;
     state.reportAnswers = [];
     state.failReason = "";
+    state.paused = false;
     state.currentQuestion = 0;
     showToast(`Loaded ${c.title}`, C.cyan);
     sfx.click();
@@ -689,12 +691,18 @@
     ctx.fillStyle = state.integrity < 40 ? C.red : C.text;
     ctx.fillText(`INTEGRITY: ${state.integrity}%`, 760, 41);
 
-    drawButton("btn_sfx", 920, 23, 85, 36, soundEnabled ? "SFX: ON" : "SFX: OFF", C.muted, () => {
+    drawButton("btn_sfx", 835, 23, 80, 36, soundEnabled ? "SFX:ON" : "SFX:OFF", C.muted, () => {
       soundEnabled = !soundEnabled;
+    });
+
+    drawButton("btn_pause", 923, 23, 85, 36, state.paused ? "RESUME" : "PAUSE", C.amber, () => {
+      sfx.click();
+      state.paused = !state.paused;
     });
 
     drawButton("btn_report", 1018, 23, 150, 36, "SUBMIT REPORT", C.green, () => {
       sfx.click();
+      state.paused = false;
       state.screen = "REPORT";
       state.currentQuestion = 0;
       state.reportAnswers = [];
@@ -1029,6 +1037,30 @@
       ctx.textBaseline = "middle";
       ctx.fillText(state.toast.text, 605, 666);
     }
+
+    // Pause Overlay (blocks underlying clicks when active)
+    if (state.paused) {
+      state.buttons = [];
+      ctx.fillStyle = "rgba(5, 8, 15, 0.82)";
+      ctx.fillRect(0, 0, W, H);
+
+      drawPanel(370, 190, 460, 330, "INVESTIGATION PAUSED", C.amber);
+
+      drawButton("pause_resume", 450, 260, 300, 48, "RESUME", C.green, () => {
+        sfx.click();
+        state.paused = false;
+      });
+
+      drawButton("pause_restart", 450, 326, 300, 48, "RESTART LEVEL", C.cyan, () => {
+        startCase(state.caseIdx);
+      });
+
+      drawButton("pause_home", 450, 392, 300, 48, "EXIT TO HOME", C.red, () => {
+        sfx.click();
+        state.paused = false;
+        state.screen = "TITLE";
+      });
+    }
   }
 
   function renderReport() {
@@ -1133,7 +1165,7 @@
     state.scanY = (state.scanY + 110 * dt) % H;
     if (state.toast.timer > 0) state.toast.timer -= dt;
 
-    if (state.screen === "PLAY") {
+    if (state.screen === "PLAY" && !state.paused) {
       if (!currentCase().isTraining) {
         state.timeLeft = Math.max(0, state.timeLeft - dt);
         state.blockerY += state.blockerDir * 135 * dt;
