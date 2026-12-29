@@ -666,19 +666,43 @@
       state.reportAnswers = [];
     });
 
-    // Left Panel: Evidence Nodes
-    drawPanel(16, 82, 270, 420, "EVIDENCE NODES", C.border);
+    // Left Panel: Virtual Evidence Nodes & Connections
+    drawPanel(16, 82, 270, 420, "EVIDENCE TOPOLOGY", C.border);
+
+    // Draw connection lines between virtual evidence nodes
+    ctx.save();
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(151, 156);
+    ctx.lineTo(151, 350);
+    ctx.stroke();
+    ctx.restore();
+
     c.nodes.forEach((n, idx) => {
-      const ny = 126 + idx * 78;
+      const ny = 126 + idx * 92;
       const active = idx === state.selectedNodeIdx;
-      drawButton(`node_${n.id}`, 30, ny, 242, 62, `${n.label}`, active ? C.cyan : C.text, () => {
+      const nodeClueDone =
+        (n.clueId && state.clues.some((cl) => cl.id === n.clueId)) ||
+        (n.lines && n.lines.some((l) => l.clueId && state.clues.some((cl) => cl.id === l.clueId))) ||
+        (n.entries && n.entries.some((e) => e.clueId && state.clues.some((cl) => cl.id === e.clueId)));
+
+      drawButton(`node_${n.id}`, 30, ny, 242, 66, `${n.label}`, active ? C.cyan : C.text, () => {
         sfx.click();
         state.selectedNodeIdx = idx;
       });
+
+      // Status indicator dot on each node
+      ctx.fillStyle = nodeClueDone ? C.green : C.amber;
+      ctx.beginPath();
+      ctx.arc(46, ny + 22, 5, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = C.muted;
       ctx.font = "11px Consolas, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`[${n.type}] ${n.desc}`, 151, ny + 48);
+      ctx.fillText(`[${n.type}] ${n.desc}`, 151, ny + 50);
     });
 
     // Bottom-Left: Case Brief
